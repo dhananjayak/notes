@@ -220,7 +220,7 @@
       const valid = data.filter(validNote);
       notes = load();
       const existing = new Set(notes.map(n => n.id));
-      const incoming = valid.filter(n => !existing.has(n.id));
+      const incoming = valid.filter(n => !existing.has(n.id) && existing.add(n.id));
       const room = MAX_NOTES - notes.length;
       notes = notes.concat(incoming.slice(0, room));
       save(); render();
