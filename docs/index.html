@@ -227,7 +227,8 @@
       notes = notes.concat(incoming.slice(0, room));
       save(); render();
       const skipped = data.length - Math.min(incoming.length, room);
-      showError(skipped > 0 ? `Imported ${Math.min(incoming.length, room)} notes; ${skipped} skipped (invalid, duplicate, or over the ${MAX_NOTES}-note limit).` : '');
+      const imported = Math.min(incoming.length, room);
+      showError(`Imported ${imported} notes` + (skipped > 0 ? `; ${skipped} skipped (invalid, duplicate, or over the ${MAX_NOTES}-note limit).` : '.'));
     } catch { showError('Could not import: file is not a valid notes JSON export.'); }
   });
 
