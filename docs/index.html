@@ -78,6 +78,7 @@
 
   let notes = load();
   let editingId = null;
+  let editDraft = null;
 
   function load() {
     try {
@@ -148,7 +149,7 @@
     meta.textContent = (n.updated !== n.created ? 'Edited ' : 'Created ') + fmt(n.updated);
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const edit = button('Edit', () => { editingId = n.id; render(); });
+    const edit = button('Edit', () => { editingId = n.id; editDraft = n.text; render(); });
     const del = button('Delete', () => {
       if (!confirm('Delete this note?')) return;
       notes = load().filter(x => x.id !== n.id);
@@ -164,7 +165,7 @@
     const card = document.createElement('article');
     card.className = 'card';
     const ta = document.createElement('textarea');
-    ta.value = n.text;
+    ta.value = editDraft ?? n.text;
     ta.maxLength = MAX_CHARS;
     const row = document.createElement('div');
     row.className = 'row';
@@ -177,14 +178,14 @@
       notes = load();
       const current = notes.find(x => x.id === n.id);
       if (current) { current.text = ta.value; current.updated = Date.now(); save(); }
-      editingId = null; render();
+      editingId = editDraft = null; render();
     }, 'primary');
-    const cancel = button('Cancel', () => { editingId = null; render(); });
+    const cancel = button('Cancel', () => { editingId = editDraft = null; render(); });
     const sync = () => {
       counter.textContent = counterText(ta.value.length);
       saveBtn.disabled = !ta.value.trim() || ta.value.length > MAX_CHARS;
     };
-    ta.addEventListener('input', sync);
+    ta.addEventListener('input', () => { editDraft = ta.value; sync(); });
     sync();
     actions.append(saveBtn, cancel);
     row.append(counter, actions);
