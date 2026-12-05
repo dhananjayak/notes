@@ -79,6 +79,7 @@
   let notes = load();
   let editingId = null;
   let editDraft = null;
+  let focusEditor = false;
 
   function load() {
     try {
@@ -149,7 +150,7 @@
     meta.textContent = (n.updated !== n.created ? 'Edited ' : 'Created ') + fmt(n.updated);
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const edit = button('Edit', () => { editingId = n.id; editDraft = n.text; render(); });
+    const edit = button('Edit', () => { editingId = n.id; editDraft = n.text; focusEditor = true; render(); });
     const del = button('Delete', () => {
       if (!confirm('Delete this note?')) return;
       notes = load().filter(x => x.id !== n.id);
@@ -190,7 +191,7 @@
     actions.append(saveBtn, cancel);
     row.append(counter, actions);
     card.append(ta, row);
-    setTimeout(() => ta.focus(), 0);
+    if (focusEditor) { focusEditor = false; setTimeout(() => ta.focus(), 0); }
     return card;
   }
 
