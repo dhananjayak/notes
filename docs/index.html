@@ -108,7 +108,8 @@
     const text = newNote.value;
     if (!text.trim()) return showError('Note cannot be empty.');
     if (text.length > MAX_CHARS) return showError(`Note exceeds ${MAX_CHARS} characters.`);
-    if (notes.length >= MAX_NOTES) return showError(`You can store at most ${MAX_NOTES} notes.`);
+    notes = load();
+    if (notes.length >= MAX_NOTES) { render(); return showError(`You can store at most ${MAX_NOTES} notes.`); }
     const now = Date.now();
     notes.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random(), text, created: now, updated: now });
     save();
@@ -150,7 +151,7 @@
     const edit = button('Edit', () => { editingId = n.id; render(); });
     const del = button('Delete', () => {
       if (!confirm('Delete this note?')) return;
-      notes = notes.filter(x => x.id !== n.id);
+      notes = load().filter(x => x.id !== n.id);
       save(); render();
     }, 'danger');
     actions.append(edit, del);
@@ -173,8 +174,10 @@
     actions.className = 'actions';
     const saveBtn = button('Save', () => {
       if (!ta.value.trim() || ta.value.length > MAX_CHARS) return;
-      n.text = ta.value; n.updated = Date.now();
-      editingId = null; save(); render();
+      notes = load();
+      const current = notes.find(x => x.id === n.id);
+      if (current) { current.text = ta.value; current.updated = Date.now(); save(); }
+      editingId = null; render();
     }, 'primary');
     const cancel = button('Cancel', () => { editingId = null; render(); });
     const sync = () => {
@@ -215,6 +218,7 @@
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data)) throw new Error();
       const valid = data.filter(validNote);
+      notes = load();
       const existing = new Set(notes.map(n => n.id));
       const incoming = valid.filter(n => !existing.has(n.id));
       const room = MAX_NOTES - notes.length;
