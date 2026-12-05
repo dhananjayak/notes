@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1f2328; --muted:#6b7280; --accent:#2563eb; --danger:#dc2626; --border:#e5e7eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#1a1d23; --text:#e6e6e6; --muted:#9ca3af; --accent:#60a5fa; --danger:#f87171; --border:#2a2f37; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0 0 4px; font-size: 1.6rem; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; margin-top:16px; }
+  textarea { width:100%; min-height:110px; resize:vertical; padding:10px; font:inherit; color:inherit; background:transparent; border:1px solid var(--border); border-radius:8px; }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  button { font:inherit; border:1px solid var(--border); background:var(--card); color:var(--text); padding:6px 12px; border-radius:8px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--danger); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input[type=search] { width:100%; padding:8px 10px; font:inherit; color:inherit; background:var(--card); border:1px solid var(--border); border-radius:8px; margin-top:16px; }
+  .note-text { white-space: pre-wrap; word-wrap: break-word; margin:0; }
+  .over { color: var(--danger); }
+  .error { color: var(--danger); font-size:.9rem; min-height:1.2em; margin-top:6px; }
+  .empty { text-align:center; color:var(--muted); margin-top:32px; }
+  .actions { display:flex; gap:6px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Notes</h1>
+      <div class="muted">Up to <span id="maxNotes"></span> notes, <span id="maxChars"></span> characters each. Saved in this browser.</div>
+    </div>
+    <div class="muted" id="count"></div>
+  </header>
+
+  <section class="card">
+    <label for="newNote" class="muted">New note</label>
+    <textarea id="newNote" placeholder="Write a note..."></textarea>
+    <div class="row">
+      <span class="muted" id="newCounter"></span>
+      <button class="primary" id="addBtn">Add note</button>
+    </div>
+    <div class="error" id="error" role="alert"></div>
+  </section>
+
+  <input type="search" id="search" placeholder="Search notes..." aria-label="Search notes">
+  <div class="row">
+    <span></span>
+    <div class="actions">
+      <button id="exportBtn" title="Download notes as JSON">Export</button>
+      <button id="importBtn" title="Load notes from a JSON file">Import</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </div>
+
+  <section id="list"></section>
+</main>
+
+<script>
+(() => {
+  const MAX_NOTES = 100;
+  const MAX_CHARS = 1000;
+  const KEY = 'notes-app:v1';
+
+  const $ = (id) => document.getElementById(id);
+  const newNote = $('newNote'), addBtn = $('addBtn'), list = $('list'), errorEl = $('error');
+  $('maxNotes').textContent = MAX_NOTES;
+  $('maxChars').textContent = MAX_CHARS;
+  newNote.maxLength = MAX_CHARS;
+
+  let notes = load();
+  let editingId = null;
+  let editDraft = null;
+  let focusEditor = false;
+
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(data) ? data.filter(validNote).slice(0, MAX_NOTES) : [];
+    } catch { return []; }
+  }
+  function validNote(n) {
+    return n && typeof n.id === 'string' && typeof n.text === 'string' && n.text.length <= MAX_CHARS;
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(notes)); }
+  function showError(msg) { errorEl.textContent = msg || ''; }
+  function counterText(len) { return `${len} / ${MAX_CHARS}`; }
+
+  function updateNewForm() {
+    const len = newNote.value.length;
+    const c = $('newCounter');
+    c.textContent = counterText(len);
+    c.classList.toggle('over', len > MAX_CHARS);
+    const full = notes.length >= MAX_NOTES;
+    addBtn.disabled = full || newNote.value.trim() === '' || len > MAX_CHARS;
+    newNote.disabled = full;
+    newNote.placeholder = full ? `Limit of ${MAX_NOTES} notes reached. Delete a note to add more.` : 'Write a note...';
+    $('count').textContent = `${notes.length} / ${MAX_NOTES} notes`;
+  }
+
+  function addNote() {
+    const text = newNote.value;
+    if (!text.trim()) return showError('Note cannot be empty.');
+    if (text.length > MAX_CHARS) return showError(`Note exceeds ${MAX_CHARS} characters.`);
+    notes = load();
+    if (notes.length >= MAX_NOTES) { render(); return showError(`You can store at most ${MAX_NOTES} notes.`); }
+    const now = Date.now();
+    notes.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random(), text, created: now, updated: now });
+    save();
+    newNote.value = '';
+    showError('');
+    render();
+  }
+
+  function fmt(ts) { return new Date(ts).toLocaleString(); }
+
+  function render() {
+    updateNewForm();
+    const q = $('search').value.trim().toLowerCase();
+    const shown = q ? notes.filter(n => n.text.toLowerCase().includes(q)) : notes;
+    list.replaceChildren();
+    if (!shown.length) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = notes.length ? 'No notes match your search.' : 'No notes yet. Add your first one above.';
+      list.append(p);
+      return;
+    }
+    for (const n of shown) list.append(n.id === editingId ? editCard(n) : viewCard(n));
+  }
+
+  function viewCard(n) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    const p = document.createElement('p');
+    p.className = 'note-text';
+    p.textContent = n.text;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const meta = document.createElement('span');
+    meta.className = 'muted';
+    meta.textContent = (n.updated !== n.created ? 'Edited ' : 'Created ') + fmt(n.updated);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const edit = button('Edit', () => { editingId = n.id; editDraft = n.text; focusEditor = true; render(); });
+    const del = button('Delete', () => {
+      if (!confirm('Delete this note?')) return;
+      notes = load().filter(x => x.id !== n.id);
+      save(); render();
+    }, 'danger');
+    actions.append(edit, del);
+    row.append(meta, actions);
+    card.append(p, row);
+    return card;
+  }
+
+  function editCard(n) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    const ta = document.createElement('textarea');
+    ta.value = editDraft ?? n.text;
+    ta.maxLength = MAX_CHARS;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const counter = document.createElement('span');
+    counter.className = 'muted';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const saveBtn = button('Save', () => {
+      if (!ta.value.trim() || ta.value.length > MAX_CHARS) return;
+      notes = load();
+      const current = notes.find(x => x.id === n.id);
+      if (current) { current.text = ta.value; current.updated = Date.now(); save(); }
+      editingId = editDraft = null; render();
+    }, 'primary');
+    const cancel = button('Cancel', () => { editingId = editDraft = null; render(); });
+    const sync = () => {
+      counter.textContent = counterText(ta.value.length);
+      saveBtn.disabled = !ta.value.trim() || ta.value.length > MAX_CHARS;
+    };
+    ta.addEventListener('input', () => { editDraft = ta.value; sync(); });
+    sync();
+    actions.append(saveBtn, cancel);
+    row.append(counter, actions);
+    card.append(ta, row);
+    if (focusEditor) { focusEditor = false; setTimeout(() => ta.focus(), 0); }
+    return card;
+  }
+
+  function button(label, onClick, cls) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  $('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'notes.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data)) throw new Error();
+      const valid = data.filter(validNote);
+      notes = load();
+      const existing = new Set(notes.map(n => n.id));
+      const incoming = valid.filter(n => !existing.has(n.id) && existing.add(n.id));
+      const room = MAX_NOTES - notes.length;
+      notes = notes.concat(incoming.slice(0, room));
+      save(); render();
+      const skipped = data.length - Math.min(incoming.length, room);
+      const imported = Math.min(incoming.length, room);
+      showError(`Imported ${imported} notes` + (skipped > 0 ? `; ${skipped} skipped (invalid, duplicate, or over the ${MAX_NOTES}-note limit).` : '.'));
+    } catch { showError('Could not import: file is not a valid notes JSON export.'); }
+  });
+
+  newNote.addEventListener('input', () => { showError(''); updateNewForm(); });
+  newNote.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addNote(); });
+  addBtn.addEventListener('click', addNote);
+  $('search').addEventListener('input', render);
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { notes = load(); render(); } });
+
+  render();
+})();
+</script>
+</body>
+</html>
